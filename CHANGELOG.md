@@ -1,5 +1,25 @@
 # graphql-ws
 
+## 6.5.0
+
+### Minor Changes
+
+- [#712](https://github.com/enisdenjo/graphql-ws/pull/712) [`ffcdce8`](https://github.com/enisdenjo/graphql-ws/commit/ffcdce8b5db2401545c01c15d0e3f60745bd7247) Thanks [@CloudCorpRecords](https://github.com/CloudCorpRecords)! - The `uWebSockets.js` use-server behaviour's `upgrade` callback may now return an object, which is merged into the upgrade data and made available on the socket and in the context extra (typed by `makeBehavior`'s `E` generic). Data acquired during the upgrade, like the client's address, can thereby reach the connection - previously the callback's return value was discarded.
+
+### Patch Changes
+
+- [#716](https://github.com/enisdenjo/graphql-ws/pull/716) [`affe423`](https://github.com/enisdenjo/graphql-ws/commit/affe423cc0c1d3f50b7ec3796e9197f40f57e54a) Thanks [@mark1russell7](https://github.com/mark1russell7)! - The client gives the sink no `next` after the operation is done, also when the `next` comes in the same read as the `complete` of the server
+
+- [#710](https://github.com/enisdenjo/graphql-ws/pull/710) [`3c88b73`](https://github.com/enisdenjo/graphql-ws/commit/3c88b731aa2bdd9eb9c82dd382f324d53350e1a4) Thanks [@mark1russell7](https://github.com/mark1russell7)! - Complete the subscription when calling `throw` on the iterator from `client.iterate`
+
+  Calling `throw` ended the iterator but kept the subscription active, so the server kept sending values and the lazy connection stayed open. It now disposes the subscription, as `return` does.
+
+- [#715](https://github.com/enisdenjo/graphql-ws/pull/715) [`f176e05`](https://github.com/enisdenjo/graphql-ws/commit/f176e0590311d0bb4b6fcb1824f9ac124c00af75) Thanks [@mark1russell7](https://github.com/mark1russell7)! - The server sends no more `next` of a subscription after the client completes it, also when the source yields once more before it handles the return
+
+- [#711](https://github.com/enisdenjo/graphql-ws/pull/711) [`febe7b6`](https://github.com/enisdenjo/graphql-ws/commit/febe7b658e17d6d97ffc0210b720249bb702af9e) Thanks [@mark1russell7](https://github.com/mark1russell7)! - An operation that ends after the client completed it does not act on a new operation that re-uses its id
+
+  The client is free to re-use the id of a completed operation. The completed operation kept running, and when it ended it sent its own result and `complete` with the id, then removed the reservation of the new operation, whose result was never sent. Each operation now checks and removes only its own reservation.
+
 ## 6.4.3
 
 ### Patch Changes
