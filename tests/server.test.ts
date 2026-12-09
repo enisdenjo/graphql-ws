@@ -1939,6 +1939,89 @@ describe.concurrent('Subscribe', () => {
     });
   });
 
+  for (const when of ['complete', 'disconnect', 'late iterator'] as const) {
+    it(`handles operation cleanup errors on ${when}`, async ({ expect }) => {
+      const started = createDeferred();
+      const ready = createDeferred();
+      const reading = createDeferred();
+      const finished = createDeferred<IteratorResult<ExecutionResult>>();
+      const failure = new Error('cleanup failed');
+      const masked = new Error('masked');
+      const onOperationCleanupError = vitest.fn(() => {
+        if (when === 'complete') throw masked;
+      });
+      const send = vitest.fn();
+      let receive!: (message: string) => Promise<void>;
+      const disconnect = makeServer({
+        schema,
+        execute: async () => {
+          started.resolve();
+          await ready.promise;
+          const iterator = {
+            [Symbol.asyncIterator]() {
+              return this;
+            },
+            next() {
+              reading.resolve();
+              return finished.promise;
+            },
+            return() {
+              finished.resolve({ done: true, value: undefined });
+              if (when === 'complete') throw failure;
+              return Promise.reject(failure);
+            },
+          };
+          return iterator;
+        },
+        onOperationCleanupError,
+      }).opened(
+        {
+          protocol: GRAPHQL_TRANSPORT_WS_PROTOCOL,
+          send,
+          close: vitest.fn(),
+          onMessage: (cb) => {
+            receive = cb;
+          },
+        },
+        {},
+      );
+      await receive(stringifyMessage({ type: MessageType.ConnectionInit }));
+      const operation = receive(
+        stringifyMessage({
+          type: MessageType.Subscribe,
+          id: '1',
+          payload: { query: '{ getValue }' },
+        }),
+      );
+      await started.promise;
+      if (when !== 'late iterator') {
+        ready.resolve();
+        await reading.promise;
+      }
+      if (when === 'disconnect') {
+        await disconnect(1000, 'done');
+      } else {
+        const cancel = receive(
+          stringifyMessage({ type: MessageType.Complete, id: '1' }),
+        );
+        if (when === 'complete') {
+          await expect(cancel).rejects.toBe(masked);
+        } else {
+          await cancel;
+          ready.resolve();
+        }
+      }
+      await operation;
+      expect(onOperationCleanupError).toHaveBeenCalledTimes(1);
+      expect(onOperationCleanupError).toHaveBeenCalledWith(
+        expect.anything(),
+        '1',
+        failure,
+      );
+      expect(send).toHaveBeenCalledTimes(1); // connection ack only
+    });
+  }
+
   it('should call `onComplete` callback when client completes', async ({
     expect,
     task,

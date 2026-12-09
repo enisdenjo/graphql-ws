@@ -407,6 +407,22 @@ export interface ServerOptions<
         | readonly GraphQLFormattedError[]
         | void);
   /**
+   * Handles an error thrown or rejected by the operation iterator's
+   * `return()` during client cancellation or socket shutdown. This also
+   * applies when the operation returns its iterator after cancellation.
+   *
+   * No error message is sent for an operation that has been cancelled.
+   * Return normally to handle the error, or throw a replacement error to
+   * propagate it to the transport. Without this hook the error propagates.
+   */
+  onOperationCleanupError?:
+    | undefined
+    | ((
+        ctx: Context<P, E>,
+        id: string,
+        error: unknown,
+      ) => Promise<void> | void);
+  /**
    * Executed after an operation has emitted a result right before
    * that result has been sent to the client. Results from both
    * single value and streaming operations will appear in this callback.
@@ -620,10 +636,24 @@ export function makeServer<
     onOperation,
     onNext,
     onError,
+    onOperationCleanupError,
     onComplete,
     jsonMessageReviver: reviver,
     jsonMessageReplacer: replacer,
   } = options;
+
+  async function closeOperation(
+    ctx: Context<P, E>,
+    id: string,
+    iterator: AsyncGenerator<unknown>,
+  ) {
+    try {
+      await iterator.return(undefined);
+    } catch (err) {
+      if (!onOperationCleanupError) throw err;
+      await onOperationCleanupError(ctx, id, err);
+    }
+  }
 
   return {
     opened(socket, extra) {
@@ -912,7 +942,7 @@ export function makeServer<
                 if (!reserved()) {
                   // subscription was completed/canceled before the operation settled
                   if (isAsyncGenerator(operationResult))
-                    operationResult.return(undefined);
+                    await closeOperation(ctx, id, operationResult);
                 } else {
                   ctx.subscriptions[id] = operationResult;
                   try {
@@ -984,7 +1014,7 @@ export function makeServer<
             delete ctx.subscriptions[message.id]; // deleting the subscription means no further activity should take place
             reservations.delete(message.id);
             if (isAsyncGenerator(subscription))
-              await subscription.return(undefined);
+              await closeOperation(ctx, message.id, subscription);
             return;
           }
           default:
@@ -1004,9 +1034,9 @@ export function makeServer<
 
         // we return all iterable subscriptions immediatelly, independant of the order
         await Promise.all(
-          Object.values(subs)
-            .filter(isAsyncGenerator)
-            .map((sub) => sub.return(undefined)),
+          Object.entries(subs).map(([id, sub]) =>
+            isAsyncGenerator(sub) ? closeOperation(ctx, id, sub) : undefined,
+          ),
         );
 
         if (ctx.acknowledged) await onDisconnect?.(ctx, code, reason);
