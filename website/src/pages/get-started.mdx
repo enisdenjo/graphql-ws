@@ -43,11 +43,14 @@ export const schema = new GraphQLSchema({
     fields: {
       greetings: {
         type: GraphQLString,
-        subscribe: async function* () {
+        subscribe: async function () {
           const greetings = ['Hi', 'Bonjour', 'Hola', 'Ciao', 'Zdravo'];
           return new Repeater(async (push, stop) => {
             const interval = setInterval(
-              () => (greetings.length > 0 ? push(greetings.shift()) : null),
+              () =>
+                greetings.length > 0
+                  ? push({ greetings: greetings.shift() })
+                  : null,
               1000,
             );
             await stop;
@@ -114,7 +117,7 @@ fastify.register(async (fastify) => {
   fastify.get('/graphql', { websocket: true }, makeHandler({ schema }));
 });
 
-fastify.listen(4000, (err) => {
+fastify.listen({ port: 4000 }, (err) => {
   if (err) {
     fastify.log.error(err);
     return process.exit(1);
@@ -188,7 +191,7 @@ serve(
 #### With [crossws](https://crossws.h3.dev/)
 
 ```ts
-import { makeHandler } from 'graphql-ws/use/crossws';
+import { makeHooks } from 'graphql-ws/use/crossws';
 import { schema } from './previous-step.ts';
 
 const hooks = makeHooks({ schema });
@@ -223,7 +226,7 @@ const client = createClient({
   });
 
   for await (const event of subscription) {
-    expect(event).toEqual({ greetings: 'Hi' });
+    expect(event).toEqual({ data: { greetings: 'Hi' } });
 
     // complete a running subscription by breaking the iterator loop
     break;

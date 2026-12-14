@@ -975,29 +975,38 @@ class EventProvider {
   private closed = false;
 
   close() {
-    if (this.closed) { return; }
-    if (this.promiseReject) { this.promiseReject('closed'); }
+    if (this.closed) {
+      return;
+    }
+    if (this.promiseReject) {
+      this.promiseReject('closed');
+    }
     this.closed = true;
   }
 
-  isClosed() { return this.closed || this.events.length === 0; }
+  isClosed() {
+    return this.closed || this.events.length === 0;
+  }
 
   async event() {
     return await new Promise(async (resolve, reject) => {
       this.promiseReject = reject;
-      setTimeout(() => resolve(this.events.shift()), 100);
+      setTimeout(() => resolve({ greetings: this.events.shift() }), 100);
     });
   }
 
   iterator() {
     const self = this;
     return {
-      [Symbol.asyncIterator]() { return this; },
-      async next(): {
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+      async next() {
         try {
           if (!self.isClosed()) {
             return { value: await self.event(), done: false };
           }
+          return { value: undefined, done: true };
         } catch (e) {
           return { value: undefined, done: true };
         }
@@ -1008,7 +1017,7 @@ class EventProvider {
       },
       async throw(v?: any) {
         return { value: undefined, done: true };
-      }
+      },
     };
   }
 }
@@ -1432,7 +1441,7 @@ useServer(
       // using the depending on the provided arguments.
       // throwing an error here closes the socket with
       // the `Error` message in the close event reason
-      const isAdmin = await checkIsAdmin(ctx.request);
+      const isAdmin = await checkIsAdmin(ctx.extra.request);
       if (isAdmin)
         return getDebugSchema(
           ctx,
@@ -1657,7 +1666,7 @@ import { WebSocketServer } from 'ws'; // yarn add ws
 import { isTokenValid } from './my-auth';
 import { schema } from './my-graphql-schema';
 
-const wsServer = new WebSocket.Server({
+const wsServer = new WebSocketServer({
   port: 4000,
   path: '/graphql',
 });
