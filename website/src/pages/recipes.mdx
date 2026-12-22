@@ -298,11 +298,11 @@ In Explorer Settings, click "Edit" for "Connection Settings" and select `graphql
 ### Client usage with [GraphiQL](https://github.com/graphql/graphiql)
 
 ```tsx
+import { createGraphiQLFetcher } from '@graphiql/toolkit';
+import { GraphiQL } from 'graphiql';
+import { createClient } from 'graphql-ws';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { GraphiQL } from 'graphiql';
-import { createGraphiQLFetcher } from '@graphiql/toolkit';
-import { createClient } from 'graphql-ws';
 
 const fetcher = createGraphiQLFetcher({
   url: 'https://myschema.com/graphql',
