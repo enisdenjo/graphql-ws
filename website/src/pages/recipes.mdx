@@ -297,9 +297,9 @@ In Explorer Settings, click "Edit" for "Connection Settings" and select `graphql
 
 ### Client usage with [GraphiQL](https://github.com/graphql/graphiql)
 
-```typescript
+```tsx
 import React from 'react';
-import ReactDOM from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { GraphiQL } from 'graphiql';
 import { createGraphiQLFetcher } from '@graphiql/toolkit';
 import { createClient } from 'graphql-ws';
@@ -313,7 +313,7 @@ const fetcher = createGraphiQLFetcher({
 
 export const App = () => <GraphiQL fetcher={fetcher} />;
 
-ReactDOM.render(document.getElementByID('graphiql'), <App />);
+createRoot(document.getElementById('graphiql')!).render(<App />);
 ```
 
 ### Client usage with retry on any connection problem
@@ -341,8 +341,10 @@ const client = createClient({
 import { createClient } from 'graphql-ws';
 import { waitForHealthy } from './my-servers';
 
+const url = 'ws://i.want.retry:4000/control/graphql';
+
 const client = createClient({
-  url: 'ws://i.want.retry:4000/control/graphql',
+  url,
   retryWait: async function waitForServerHealthyBeforeRetry() {
     // if you have a server healthcheck, you can wait for it to become
     // healthy before retrying after an abrupt disconnect (most commonly a restart)
@@ -377,9 +379,10 @@ function createRestartableClient(options: ClientOptions): RestartableClient {
     ...options,
     on: {
       ...options.on,
-      opened: (socket) => {
-        options.on?.opened?.(socket);
+      opened: (openedSocket) => {
+        options.on?.opened?.(openedSocket);
 
+        const socket = openedSocket as WebSocket;
         restart = () => {
           if (socket.readyState === WebSocket.OPEN) {
             // if the socket is still open for the restart, do the restart
@@ -510,7 +513,7 @@ function createPingerClient(options: ClientOptions): PingerClient {
     on: {
       opened: (socket) => {
         options.on?.opened?.(socket);
-        activeSocket = socket;
+        activeSocket = socket as WebSocket;
       },
     },
   });
@@ -736,7 +739,7 @@ wsServer.on('connection', (socket, request) => {
           } catch (err) {
             // all errors that could be thrown during the
             // execution of operations will be caught here
-            socket.close(CloseCode.InternalServerError, err.message);
+            socket.close(CloseCode.InternalServerError, (err as Error).message);
           }
         }),
     },
@@ -745,7 +748,7 @@ wsServer.on('connection', (socket, request) => {
   );
 
   // notify server that the socket closed
-  socket.once('close', (code, reason) => closed(code, reason));
+  socket.once('close', (code, reason) => closed(code, String(reason)));
 });
 ```
 
@@ -755,16 +758,16 @@ wsServer.on('connection', (socket, request) => {
 // check extended implementation at `useServer` from `graphql-ws/use/ws`
 
 import http from 'http';
-import { CloseCode, makeServer } from 'graphql-ws';
+import { CloseCode, ConnectionInitMessage, makeServer } from 'graphql-ws';
 import { WebSocketServer } from 'ws'; // yarn add ws
 
 import { validate } from './my-auth';
 import { schema } from './my-graphql-schema';
 
 // extra in the context
-interface Extra {
+type Extra = {
   readonly request: http.IncomingMessage;
-}
+};
 
 // your custom auth
 class Forbidden extends Error {}
@@ -779,7 +782,7 @@ function handleAuth(request: http.IncomingMessage) {
 }
 
 // make graphql server
-const gqlServer = makeServer<Extra>({
+const gqlServer = makeServer<ConnectionInitMessage['payload'], Extra>({
   schema,
   onConnect: async (ctx) => {
     // do your auth on every connect (recommended)
@@ -826,7 +829,10 @@ wsServer.on('connection', (socket, request) => {
             if (err instanceof Forbidden) {
               // your magic
             } else {
-              socket.close(CloseCode.InternalServerError, err.message);
+              socket.close(
+                CloseCode.InternalServerError,
+                (err as Error).message,
+              );
             }
           }
         });
@@ -837,7 +843,7 @@ wsServer.on('connection', (socket, request) => {
   );
 
   // notify server that the socket closed
-  socket.once('close', (code, reason) => closed(code, reason));
+  socket.once('close', (code, reason) => closed(code, String(reason)));
 });
 ```
 
@@ -900,7 +906,7 @@ wsServer.on('connection', (socket, request) => {
           } catch (err) {
             // all errors that could be thrown during the
             // execution of operations will be caught here
-            socket.close(CloseCode.InternalServerError, err.message);
+            socket.close(CloseCode.InternalServerError, (err as Error).message);
           }
         }),
       // pong received, clear termination timeout
@@ -914,7 +920,7 @@ wsServer.on('connection', (socket, request) => {
   socket.once('close', (code, reason) => {
     clearTimeout(pongWait);
     clearInterval(pinger);
-    closed(code, reason);
+    closed(code, String(reason));
   });
 });
 ```
@@ -1225,28 +1231,6 @@ await apolloServer.applyMiddleware({ app: hapiServer });
 
 await hapiServer.start();
 console.log('Open GraphQL editor on: %s/graphql', hapiServer.info.uri);
-```
-
-### [ws](https://github.com/websockets/ws) server usage with [deprecated fastify-websocket](https://www.npmjs.com/package/fastify-websocket)
-
-```typescript
-import Fastify from 'fastify'; // yarn add fastify@^3
-import fastifyWebsocket from 'fastify-websocket'; // yarn add fastify-websocket@4.2.2
-import { makeHandler } from 'graphql-ws/use/fastify-websocket';
-import { schema } from './previous-step';
-
-const fastify = Fastify();
-fastify.register(fastifyWebsocket);
-
-fastify.get('/graphql', { websocket: true }, makeHandler({ schema }));
-
-fastify.listen(4000, (err) => {
-  if (err) {
-    fastify.log.error(err);
-    return process.exit(1);
-  }
-  console.log('Listening to port 4000');
-});
 ```
 
 ### [ws](https://github.com/websockets/ws) server usage with [subscriptions-transport-ws](https://github.com/apollographql/subscriptions-transport-ws) backwards compatibility
@@ -1602,7 +1586,8 @@ const wsServer = new WebSocketServer({
 useServer(
   {
     onSubscribe: (_ctx, _id, payload) => {
-      const persistedQuery = queriesStore[payload.extensions?.persistedQuery];
+      const persistedQuery =
+        queriesStore[payload.extensions?.persistedQuery as QueryID];
       if (persistedQuery) {
         return {
           ...persistedQuery,
@@ -1634,7 +1619,7 @@ const client = createClient({
     /**/
   };
 
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     client.subscribe(
       {
         query: '', // query field is required, but you can leave it empty for persisted queries
@@ -1728,7 +1713,9 @@ const client = createClient({
     return { token: getCurrentToken() };
   },
   on: {
-    connected: (socket) => {
+    connected: (connectedSocket) => {
+      const socket = connectedSocket as WebSocket;
+
       // clear timeout on every connect for debouncing the expiry
       clearTimeout(tokenExpiryTimeout);
 
@@ -1745,7 +1732,8 @@ const client = createClient({
       // if closed with the `4403: Forbidden` close event
       // the client or the server is communicating that the token
       // is no longer valid and should be therefore refreshed
-      if (event.code === CloseCode.Forbidden) shouldRefreshToken = true;
+      if ((event as CloseEvent).code === CloseCode.Forbidden)
+        shouldRefreshToken = true;
     },
   },
 });
