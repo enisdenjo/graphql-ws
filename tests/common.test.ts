@@ -186,6 +186,26 @@ it.each([
     type: MessageType.Error,
     payload: [{ iam: 'invalid' }],
   },
+  {
+    id: 'id',
+    type: MessageType.Error,
+    payload: [null],
+  },
+  {
+    id: 'id',
+    type: MessageType.Error,
+    payload: ['invalid'],
+  },
+  {
+    id: 'id',
+    type: MessageType.Error,
+    payload: [0],
+  },
+  {
+    id: 'id',
+    type: MessageType.Error,
+    payload: [{ message: 0 }],
+  },
 
   // invalid complete message
   {

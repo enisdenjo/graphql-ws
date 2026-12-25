@@ -14,9 +14,17 @@ exports[`should report invalid message {"id":"","type":"subscribe"} with descrip
 
 exports[`should report invalid message {"id":"id","type":"error","payload":""} with descriptive error 1`] = `[Error: "error" message expects the 'payload' property to be an array of GraphQL errors, but got ""]`;
 
+exports[`should report invalid message {"id":"id","type":"error","payload":["invalid"]} with descriptive error 1`] = `[Error: "error" message expects the 'payload' property to be an array of GraphQL errors, but got ["invalid"]]`;
+
 exports[`should report invalid message {"id":"id","type":"error","payload":[]} with descriptive error 1`] = `[Error: "error" message expects the 'payload' property to be an array of GraphQL errors, but got []]`;
 
 exports[`should report invalid message {"id":"id","type":"error","payload":[{"iam":"invalid"}]} with descriptive error 1`] = `[Error: "error" message expects the 'payload' property to be an array of GraphQL errors, but got [{"iam":"invalid"}]]`;
+
+exports[`should report invalid message {"id":"id","type":"error","payload":[{"message":0}]} with descriptive error 1`] = `[Error: "error" message expects the 'payload' property to be an array of GraphQL errors, but got [{"message":0}]]`;
+
+exports[`should report invalid message {"id":"id","type":"error","payload":[0]} with descriptive error 1`] = `[Error: "error" message expects the 'payload' property to be an array of GraphQL errors, but got [0]]`;
+
+exports[`should report invalid message {"id":"id","type":"error","payload":[null]} with descriptive error 1`] = `[Error: "error" message expects the 'payload' property to be an array of GraphQL errors, but got [null]]`;
 
 exports[`should report invalid message {"id":"id","type":"error","payload":{}} with descriptive error 1`] = `[Error: "error" message expects the 'payload' property to be an array of GraphQL errors, but got {}]`;
 

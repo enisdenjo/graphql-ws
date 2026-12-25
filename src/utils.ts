@@ -63,7 +63,7 @@ export function areGraphQLFormattedErrors(
     // must be at least one error
     obj.length > 0 &&
     // error has at least a message
-    obj.every((ob) => 'message' in ob)
+    obj.every((ob) => isObject(ob) && typeof ob.message === 'string')
   );
 }
 
