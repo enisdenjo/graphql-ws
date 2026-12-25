@@ -35,7 +35,12 @@ import {
   SubscribeMessage,
   SubscribePayload,
 } from './common';
-import { isAsyncGenerator, isAsyncIterable, isObject } from './utils';
+import {
+  isAsyncGenerator,
+  isAsyncIterable,
+  isObject,
+  limitCloseReason,
+} from './utils';
 
 /** @category Server */
 export type OperationResult =
@@ -741,7 +746,10 @@ export function makeServer<
             if (id in ctx.subscriptions)
               return socket.close(
                 CloseCode.SubscriberAlreadyExists,
-                `Subscriber for ${id} already exists`,
+                limitCloseReason(
+                  `Subscriber for ${id} already exists`,
+                  'Subscriber already exists',
+                ),
               );
 
             // if this turns out to be a streaming operation, the subscription value

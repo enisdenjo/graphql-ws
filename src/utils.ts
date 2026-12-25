@@ -74,5 +74,23 @@ export function areGraphQLFormattedErrors(
  * @private
  */
 export function limitCloseReason(reason: string, whenTooLong: string) {
-  return reason.length < 124 ? reason : whenTooLong;
+  // the limit is 123 bytes of UTF-8, not 123 characters: a short
+  // non-ASCII reason can still overflow the close frame
+  let bytes = 0;
+  for (const char of reason) {
+    const codePoint = char.codePointAt(0)!;
+    if (codePoint < 0x80) {
+      bytes += 1;
+    } else if (codePoint < 0x800) {
+      bytes += 2;
+    } else if (codePoint < 0x10000) {
+      bytes += 3;
+    } else {
+      bytes += 4;
+    }
+    if (bytes > 123) {
+      return whenTooLong;
+    }
+  }
+  return reason;
 }

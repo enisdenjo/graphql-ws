@@ -1848,6 +1848,56 @@ describe.concurrent('Subscribe', () => {
     });
   });
 
+  it('should limit the duplicate subscriber close reason size', async ({
+    expect,
+  }) => {
+    const { url } = await startTServer({
+      onSubscribe: () =>
+        new Promise(() => {
+          /* i never resolve, the subscription will be preparing forever */
+        }),
+    });
+
+    const client = await createTClient(url);
+    client.ws.send(
+      stringifyMessage<MessageType.ConnectionInit>({
+        type: MessageType.ConnectionInit,
+      }),
+    );
+
+    // the id alone is longer than the 123 byte close reason limit
+    const id = 'x'.repeat(200);
+
+    await client.waitForMessage(({ data }) => {
+      expect(parseMessage(data).type).toBe(MessageType.ConnectionAck);
+      client.ws.send(
+        stringifyMessage<MessageType.Subscribe>({
+          id,
+          type: MessageType.Subscribe,
+          payload: {
+            query: 'query { getValue }',
+          },
+        }),
+      );
+    });
+
+    client.ws.send(
+      stringifyMessage<MessageType.Subscribe>({
+        id,
+        type: MessageType.Subscribe,
+        payload: {
+          query: 'query { getValue }',
+        },
+      }),
+    );
+
+    await client.waitForClose((event) => {
+      expect(event.code).toBe(CloseCode.SubscriberAlreadyExists);
+      expect(event.reason).toBe('Subscriber already exists');
+      expect(event.wasClean).toBeTruthy();
+    });
+  });
+
   it('should support operation IDs matching Object prototype properties', async ({
     expect,
   }) => {
