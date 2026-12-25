@@ -995,6 +995,38 @@ it('should limit the internal client bad response error message size', async ({
   await waitForClosed;
 });
 
+it('should limit the internal client error message size in UTF-8 bytes', async ({
+  expect,
+}) => {
+  const { url } = await startTServer();
+
+  // 62 characters, but 124 bytes when encoded as UTF-8, which does
+  // not fit the 123 byte close reason limit
+  const longError = new Error('é'.repeat(62));
+
+  const { resolve: closed, promise: waitForClosed } = createDeferred();
+  createClient({
+    url,
+    retryAttempts: 0,
+    lazy: false,
+    onNonLazyError: noop,
+    on: {
+      closed: (event) => {
+        expect((event as CloseEvent).code).toBe(CloseCode.InternalClientError);
+        expect((event as CloseEvent).reason).toBe('Internal client error');
+        expect((event as CloseEvent).wasClean).toBeTruthy(); // because the client reported the error
+
+        closed();
+      },
+    },
+    connectionParams: () => {
+      throw longError;
+    },
+  });
+
+  await waitForClosed;
+});
+
 it('should terminate socket immediately on terminate', async ({ expect }) => {
   const { url, waitForConnect } = await startTServer();
 
