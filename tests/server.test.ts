@@ -315,7 +315,7 @@ it('should pass the `onSubscribe` exec args to the `context` option and use it',
       return execArgs;
     },
     context: (_ctx, _msg, args) => {
-      expect(args).toBe(args); // from `onSubscribe`
+      expect(args).toBe(execArgs); // from `onSubscribe`
       return context; // will be injected
     },
     execute: (args) => {
