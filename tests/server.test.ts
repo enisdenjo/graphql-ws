@@ -2165,6 +2165,165 @@ describe.concurrent('Subscribe', () => {
     await server.waitForComplete();
   });
 
+  it('should not emit an error that a waiting source throws after the client completes', async ({
+    expect,
+  }) => {
+    const { resolve: started, promise: waitForStart } = createDeferred();
+    const { resolve: release, promise: released } = createDeferred();
+    const onError = vitest.fn();
+    const server = await startTServer({
+      schema: buildSchema(
+        'type Query { ok: Boolean } type Subscription { ticks: Int }',
+      ),
+      onError,
+      roots: {
+        subscription: {
+          ticks: async function* () {
+            started();
+            await released;
+            throw new Error('late failure');
+          },
+        },
+      },
+    });
+
+    const client = await createTClient(server.url);
+    client.ws.send(
+      stringifyMessage<MessageType.ConnectionInit>({
+        type: MessageType.ConnectionInit,
+      }),
+    );
+    await client.waitForMessage(); // ack
+
+    client.ws.send(
+      stringifyMessage<MessageType.Subscribe>({
+        id: '1',
+        type: MessageType.Subscribe,
+        payload: {
+          query: 'subscription { ticks }',
+        },
+      }),
+    );
+    await waitForStart;
+
+    // complete while the source waits
+    client.ws.send(
+      stringifyMessage<MessageType.Complete>({
+        id: '1',
+        type: MessageType.Complete,
+      }),
+    );
+    for (const client of server.getClients()) {
+      await new Promise<void>((resolve) => {
+        const off = client.onMessage(() => {
+          off();
+          resolve();
+        });
+      });
+    }
+
+    // the source fails after the client already completed it
+    release();
+
+    await client.waitForMessage((msg) => {
+      throw new Error(`Shouldn't have received a message: ${msg.data}`);
+    }, 30);
+
+    await server.waitForComplete();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('should not let an error from a completed subscription affect a new operation re-using its id', async ({
+    expect,
+  }) => {
+    const firstStarted = createDeferred();
+    const firstRelease = createDeferred();
+    const secondStarted = createDeferred();
+    const secondRelease = createDeferred();
+    const onError = vitest.fn();
+    let subCount = 0;
+
+    const server = await startTServer({
+      schema: buildSchema(
+        'type Query { ok: Boolean } type Subscription { ticks: Int }',
+      ),
+      onError,
+      roots: {
+        subscription: {
+          ticks: async function* () {
+            subCount++;
+            if (subCount === 1) {
+              firstStarted.resolve();
+              await firstRelease.promise;
+              throw new Error('stale failure');
+            }
+            secondStarted.resolve();
+            await secondRelease.promise;
+            yield { ticks: 2 };
+          },
+        },
+      },
+    });
+
+    const client = await createTClient(server.url);
+    client.ws.send(
+      stringifyMessage<MessageType.ConnectionInit>({
+        type: MessageType.ConnectionInit,
+      }),
+    );
+    await client.waitForMessage(); // ack
+
+    const subscribe = () =>
+      client.ws.send(
+        stringifyMessage<MessageType.Subscribe>({
+          id: '1',
+          type: MessageType.Subscribe,
+          payload: {
+            query: 'subscription { ticks }',
+          },
+        }),
+      );
+
+    subscribe();
+    await firstStarted.promise;
+
+    // complete before the first source fails
+    client.ws.send(
+      stringifyMessage<MessageType.Complete>({
+        id: '1',
+        type: MessageType.Complete,
+      }),
+    );
+
+    // re-use the same id for a new subscription
+    subscribe();
+    await secondStarted.promise;
+
+    // the completed subscription throws; nothing must be sent for it
+    firstRelease.resolve();
+    await client.waitForMessage((msg) => {
+      throw new Error(`No activity expected for completed op: ${msg.data}`);
+    }, 30);
+
+    expect(onError).not.toHaveBeenCalled();
+
+    // the new subscription still receives its value and completes
+    secondRelease.resolve();
+    await client.waitForMessage(({ data }) => {
+      expect(parseMessage(data)).toEqual({
+        id: '1',
+        type: MessageType.Next,
+        payload: { data: { ticks: 2 } },
+      });
+    });
+    await client.waitForMessage(({ data }) => {
+      expect(parseMessage(data)).toEqual({
+        id: '1',
+        type: MessageType.Complete,
+      });
+    });
+  });
+
   it('should clean up subscription reservations on abrupt errors without relying on close', async ({
     expect,
   }) => {
