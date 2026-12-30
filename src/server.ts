@@ -923,39 +923,41 @@ export function makeServer<
                         await emit.next(result, message, execArgs);
                     }
                   } catch (err) {
-                    const originalError =
-                      err instanceof Error ? err : new Error(String(err));
-                    await emit.error(
-                      [
-                        versionInfo.major >= 17
-                          ? new GraphQLError(
-                              originalError.message,
-                              // graphql@17 deprecated originalError in favor of cause
-                              // @ts-ignore graphql@15 and less don't have the second arg as object (version is ensured by versionInfo.major check above)
-                              { cause: originalError },
-                            )
-                          : versionInfo.major >= 16
+                    if (reserved()) {
+                      const originalError =
+                        err instanceof Error ? err : new Error(String(err));
+                      await emit.error(
+                        [
+                          versionInfo.major >= 17
                             ? new GraphQLError(
                                 originalError.message,
-                                // @ts-ignore graphql@15 and less don't have the second arg as object
-                                { originalError },
+                                // graphql@17 deprecated originalError in favor of cause
+                                // @ts-ignore graphql@15 and less don't have the second arg as object (version is ensured by versionInfo.major check above)
+                                { cause: originalError },
                               )
-                            : // versionInfo.major <= 15
-                              new GraphQLError(
-                                originalError.message,
-                                null,
-                                // @ts-ignore graphql@17 removed the positional-args constructor
-                                null,
-                                null,
-                                null,
-                                originalError,
-                              ),
-                      ],
-                      message,
-                    );
-                    // error terminates the operation per spec — prevent
-                    // emit.complete from notifying the client
-                    if (reserved()) delete ctx.subscriptions[id];
+                            : versionInfo.major >= 16
+                              ? new GraphQLError(
+                                  originalError.message,
+                                  // @ts-ignore graphql@15 and less don't have the second arg as object
+                                  { originalError },
+                                )
+                              : // versionInfo.major <= 15
+                                new GraphQLError(
+                                  originalError.message,
+                                  null,
+                                  // @ts-ignore graphql@17 removed the positional-args constructor
+                                  null,
+                                  null,
+                                  null,
+                                  originalError,
+                                ),
+                        ],
+                        message,
+                      );
+                      // error terminates the operation per spec — prevent
+                      // emit.complete from notifying the client
+                      if (reserved()) delete ctx.subscriptions[id];
+                    }
                   }
                 }
               } else {
